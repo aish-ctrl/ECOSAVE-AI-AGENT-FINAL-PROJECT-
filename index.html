@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ECOSAVE AI Agent</title>
+  <link rel="stylesheet" href="styles.css">
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@3.5.1/dist/chart.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.1/moment.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sweetalert/2.1.2/sweetalert.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@1.2.1/dist/chartjs-plugin-annotation.min.js"></script>
+</head>
+<body>
+  <nav>
+    <div class="logo">🌍 ECO SAVE</div>
+    <ul>
+      <li><a href="#" onclick="showPage('home')">Home</a></li>
+      <li><a href="#" onclick="showPage('usage')">Usage</a></li>
+      <li><a href="#" onclick="showPage('advice')">AI Advice</a></li>
+      <li><a href="#" onclick="showPage('charts')">Trends</a></li>
+      <li><a href="#" onclick="showPage('carbon')">Carbon Report</a></li>
+    </ul>
+  </nav>
+
+  <main>
+    <section id="home" class="page active">
+      <div class="card">
+        <h1>Welcome to EcoSave AI Agent</h1>
+        <p>
+          Track your daily usage of electricity, water, gas, and transportation. Our AI will analyze your data and provide personalized suggestions to help you live a more sustainable life.
+        </p>
+      </div>
+    </section>
+
+    <section id="usage" class="page">
+      <div class="card">
+        <h1>Add Daily Usage</h1>
+        <p>Please enter your daily consumption to get personalized advice.</p>
+        <form id="usage-form">
+          <label>User ID (for demo):
+            <input type="text" id="user_id" value="demo" required>
+          </label>
+          <label>Electricity (kWh):
+            <input type="number" id="electricity" required>
+          </label>
+          <label>Water (Liters):
+            <input type="number" id="water" required>
+          </label>
+          <label>Gas (units):
+            <input type="number" id="gas" required>
+          </label>
+          <label>Transport:
+            <select id="transport">
+              <option value="car">Car</option>
+              <option value="bike">Bike</option>
+              <option value="public">Public Transport</option>
+            </select>
+          </label>
+          <button type="submit">Submit Usage</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="advice" class="page">
+      <div class="card">
+        <h1>AI Suggestions</h1>
+        <div id="advice-box">Your AI suggestions will appear here.</div>
+      </div>
+    </section>
+
+    <section id="charts" class="page">
+      <div class="card chart-container">
+        <h1>Usage Trends</h1>
+        <canvas id="usageChart" width="400" height="200"></canvas>
+      </div>
+    </section>
+
+    <section id="carbon" class="page">
+      <div class="card">
+        <h1>Carbon Footprint</h1>
+        <p id="carbon-footprint">Your CO₂ emission will appear here.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function showPage(pageId) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.getElementById(pageId).classList.add('active');
+    }
+
+    document.getElementById('usage-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const data = {
+            user_id: document.getElementById('user_id').value,
+            electricity: parseFloat(document.getElementById('electricity').value),
+            water: parseFloat(document.getElementById('water').value),
+            gas: parseFloat(document.getElementById('gas').value),
+            transport: document.getElementById('transport').value,
+        };
+
+        try {
+            // Step 1: Add usage
+            const addUsageResponse = await fetch('http://127.0.0.1:8000/add_usage', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(data)
+            });
+
+            const addUsageResult = await addUsageResponse.json();
+
+            // Step 2: Get advice
+            const getAdviceResponse = await fetch('http://127.0.0.1:8000/get_advice', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(data)
+            });
+
+            const getAdviceResult = await getAdviceResponse.json();
+            document.getElementById('advice-box').textContent = getAdviceResult.advice;
+
+            // Step 3: Get stats for charts
+            const getStatsResponse = await fetch(`http://127.0.0.1:8000/get_stats/${data.user_id}`);
+            const stats = await getStatsResponse.json();
+            
+            // Render the chart
+            renderChart(stats);
+
+            showPage('advice');
+            swal("Success!", "Usage and advice fetched successfully!", "success");
+
+        } catch (error) {
+            console.error('Error:', error);
+            swal("Error!", "Failed to submit usage or get data.", "error");
+        }
+    });
+
+    let usageChart;
+
+    function renderChart(data) {
+        const ctx = document.getElementById('usageChart').getContext('2d');
+        if (usageChart) {
+            usageChart.destroy();
+        }
+
+        const dates = data.map(item => moment(item.date).format('MM-DD'));
+        const electricityData = data.map(item => item.electricity);
+        const waterData = data.map(item => item.water);
+        const gasData = data.map(item => item.gas);
+
+        usageChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: dates,
+                datasets: [
+                    {
+                        label: 'Electricity (kWh)',
+                        data: electricityData,
+                        backgroundColor: 'rgba(54, 162, 235, 0.5)',
+                        borderColor: 'rgba(54, 162, 235, 1)',
+                        borderWidth: 1,
+                    },
+                    {
+                        label: 'Water (L)',
+                        data: waterData,
+                        backgroundColor: 'rgba(75, 192, 192, 0.5)',
+                        borderColor: 'rgba(75, 192, 192, 1)',
+                        borderWidth: 1,
+                    },
+                    {
+                        label: 'Gas (units)',
+                        data: gasData,
+                        backgroundColor: 'rgba(255, 206, 86, 0.5)',
+                        borderColor: 'rgba(255, 206, 86, 1)',
+                        borderWidth: 1,
+                    }
+                ]
+            },
+            options: {
+                scales: {
+                    y: {
+                        beginAtZero: true
+                    }
+                }
+            }
+        });
+    }
+
+  </script>
+</body>
+</html>
